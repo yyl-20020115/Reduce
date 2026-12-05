@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Reduce": {
+      "commandName": "Project",
+      "workingDirectory": "$(ProjectDir)"
+    }
+  }
+}
