@@ -35,36 +35,21 @@ internal static class Program
         10797, 36487, 124542, 428506, 1485003
     ];
 
-    private static int[][] NewGraph()
-    {
-        var g = new int[VERTS][];
-        for (int i = 0; i < VERTS; i++) g[i] = new int[DEG];
-        return g;
-    }
+    private static int[,] CreateGraph() => new int[VERTS, DEG];
 
-    private static int[][] NewAngle()
-    {
-        var a = new int[EDGES][];
-        for (int i = 0; i < EDGES; i++) a[i] = new int[5];
-        return a;
-    }
+    private static int[,] CreateAngles() => new int[EDGES, 5];
 
-    private static int[][] NewEdgeno()
-    {
-        var e = new int[EDGES][];
-        for (int i = 0; i < EDGES; i++) e[i] = new int[EDGES];
-        return e;
-    }
+    private static int[,] CreateEdges() => new int[EDGES, EDGES];
 
     private static int Main(string[] args)
     {
         int ring, nlive, ncodes, i, nchar, count;
         var power = new int[17];
         var contract = new int[EDGES + 1];
-        var angle = NewAngle();
-        var diffangle = NewAngle();
-        var sameangle = NewAngle();
-        var graph = NewGraph();
+        var angle = CreateAngles();
+        var diffangle = CreateAngles();
+        var sameangle = CreateAngles();
+        var graph = CreateGraph();
         byte[] live, real;
         var s = args.Length < 1 ? "unavoidable.conf" : args[0];
         using var reader = new StreamReader(s);
@@ -78,13 +63,13 @@ internal static class Program
             nchar = SiMatchNumbers[MAXRING] / 8 + 2;
             real = new byte[nchar];
 
-            for (count = 0; ReadConf(graph, reader) == 0; count++)
+            for (count = 0; ReadGraph(graph, reader) == 0; count++)
             {
                 Console.WriteLine("\n\n========== Configuration #{0} ==========", count + 1);
                 Console.Out.Flush();
 
                 FindAngles(graph, angle, diffangle, sameangle, contract);
-                ring = graph[0][1];
+                ring = graph[0, 1];
                 if (ring > MAXRING)
                 {
                     Console.WriteLine("Ring-size bigger than {0}", MAXRING);
@@ -93,7 +78,7 @@ internal static class Program
                 ncodes = (power[ring] + 1) / 2;
                 for (i = 0; i < ncodes; i++)
                     live[i] = 1;
-                nlive = FindLive(live, ncodes, angle, power, graph[0][2]);
+                nlive = FindLive(live, ncodes, angle, power, graph[0,2]);
 
                 nchar = SiMatchNumbers[ring] / 8 + 1;
                 for (i = 0; i <= nchar; i++)
@@ -115,12 +100,12 @@ internal static class Program
         }
 
         Console.WriteLine("\n\n==================== Summary ====================");
-        Console.WriteLine("  Configurations checked            : {0}", count);
-        Console.WriteLine("  D-reducible (direct)              : {0}", DreducibleCount);
-        Console.WriteLine("  Not D-reducible, contract checked : {0}", NotDreducibleCount);
-        Console.WriteLine("  Contracts confirmed               : {0}", ContractCount);
+        Console.WriteLine($"  Configurations checked            : {count}");
+        Console.WriteLine($"  D-reducible (direct)              : {DreducibleCount}");
+        Console.WriteLine($"  Not D-reducible, contract checked : {NotDreducibleCount}");
+        Console.WriteLine($"  Contracts confirmed               : {ContractCount}");
         Console.WriteLine("=================================================");
-        Console.WriteLine("Reducibility of {0} configurations verified", count);
+        Console.WriteLine($"Reducibility of {count} configurations verified");
         return 0;
     }
 
@@ -279,7 +264,7 @@ internal static class Program
                 prealterm++;
                 if (prealterm > nchar)
                 {
-                    Console.WriteLine("More than {0} entries in real are needed", nchar + 1);
+                    Console.WriteLine($"More than {nchar + 1} entries in real are needed");
                     Environment.Exit(32);
                 }
             }
@@ -331,16 +316,18 @@ internal static class Program
 
         if (col < 0)
         {
-            if (live[(-col)] == 0)
+            if (live[-col] == 0)
                 return 0;
-            twisted[ntwisted] = -col; ntwisted++;
+            twisted[ntwisted] = -col;
+            ntwisted++;
             sum[0] = col;
         }
         else
         {
             if (live[col] == 0)
                 return 0;
-            untwisted[nuntwisted] = col; nuntwisted++;
+            untwisted[nuntwisted] = col; 
+            nuntwisted++;
             sum[0] = col;
         }
         for (i = 2, twopower = 1, mark = 1; i <= depth; i++, twopower <<= 1)
@@ -360,7 +347,8 @@ internal static class Program
                 {
                     if (live[b] == 0)
                         return 0;
-                    untwisted[nuntwisted] = b; nuntwisted++;
+                    untwisted[nuntwisted] = b;
+                    nuntwisted++;
                     sum[mark] = b;
                 }
             }
@@ -417,7 +405,7 @@ internal static class Program
         }
         else
         {
-            Console.Write("\n\n\n                ***  Not D-reducible  ***\n");
+            Console.WriteLine("\n\n\n                ***  Not D-reducible  ***");
             NotDreducibleCount++;
         }
         return 0;
@@ -425,25 +413,25 @@ internal static class Program
 
     /* Numbers edges from 1 up, so that each edge has as many later edges in
      * triangles as possible; the ring edges are first. */
-    private static void Strip(int[][] graph, int[][] edgeno)
+    private static void Strip(int[,] graph, int[,] edgeno)
     {
         int d, h, u, v, w, x, verts, ring, term, maxint, maxes;
         int inter, maxdeg, first, previous;
         int best = 0;
         var max = new int[VERTS];
         var done = new int[VERTS];
-        int[] grav;
+        var grav = new int[graph.GetLength(1)];
 
         for (u = 1; u < VERTS; u++)
             for (v = 1; v < VERTS; v++)
-                edgeno[u][v] = 0;
-        verts = graph[0][0];
-        ring = graph[0][1];
+                edgeno[u, v] = 0;
+        verts = graph[0, 0];
+        ring = graph[0, 1];
         for (v = 1; v <= ring; v++)
         {
             u = (v > 1) ? v - 1 : ring;
-            edgeno[u][v] = v;
-            edgeno[v][u] = v;
+            edgeno[u, v] = v;
+            edgeno[v, u] = v;
         }
         for (v = 1; v <= verts; v++)
             done[v] = 0;
@@ -457,7 +445,11 @@ internal static class Program
             {
                 if (done[v] != 0)
                     continue;
-                inter = Ininterval(graph[v], done);
+                var t = new int[graph.GetLength(1)];
+                for(int k = 0;k<t.Length; k++)
+                    t[k] =graph[v, k];
+
+                inter = InInterval(t, done);
                 if (inter > maxint)
                 {
                     maxint = inter;
@@ -474,7 +466,7 @@ internal static class Program
             maxdeg = 0;
             for (h = 1; h <= maxes; h++)
             {
-                d = graph[max[h]][0];
+                d = graph[max[h], 0];
                 if (d > maxdeg)
                 {
                     maxdeg = d;
@@ -482,7 +474,9 @@ internal static class Program
                 }
             }
 
-            grav = graph[best];
+            for(int k = 0;k<grav.Length; k++)
+                grav[k] = graph[best, k];
+
             d = grav[0];
             first = 1;
             previous = done[grav[d]];
@@ -499,8 +493,8 @@ internal static class Program
             h = first;
             while (done[grav[h]] != 0)
             {
-                edgeno[best][grav[h]] = term;
-                edgeno[grav[h]][best] = term;
+                edgeno[best, grav[h]] = term;
+                edgeno[grav[h], best] = term;
                 term--;
                 if (h == d)
                 {
@@ -523,21 +517,24 @@ internal static class Program
                     continue;
                 u = (v > 1) ? v - 1 : ring;
                 w = (v < ring) ? v + 1 : 1;
-                inter = 3 * graph[v][0] + 4 * (done[u] + done[w]);
+                inter = 3 * graph[v,0] + 4 * (done[u] + done[w]);
                 if (inter > maxint)
                 {
                     maxint = inter;
                     best = v;
                 }
             }
-            grav = graph[best];
+            for(int k = 0;k<grav.Length;k++)
+            {
+                grav[k] = graph[best, k];
+            }
             u = (best > 1) ? best - 1 : ring;
             if (done[u] != 0)
             {
                 for (h = grav[0] - 1; h >= 2; h--)
                 {
-                    edgeno[best][grav[h]] = term;
-                    edgeno[grav[h]][best] = term;
+                    edgeno[best, grav[h]] = term;
+                    edgeno[grav[h], best] = term;
                     term--;
                 }
             }
@@ -545,8 +542,8 @@ internal static class Program
             {
                 for (h = 2; h < grav[0]; h++)
                 {
-                    edgeno[best][grav[h]] = term;
-                    edgeno[grav[h]][best] = term;
+                    edgeno[best, grav[h]] = term;
+                    edgeno[grav[h], best] = term;
                     term--;
                 }
             }
@@ -556,7 +553,7 @@ internal static class Program
 
     /* if grav meets the done vertices in an interval of length >= 1, it returns
      * the length of the interval, and otherwise returns 0 */
-    private static int Ininterval(int[] grav, int[] done)
+    private static int InInterval(int[] grav, int[] done)
     {
         int d, j, first, last, worried, length;
 
@@ -595,47 +592,47 @@ internal static class Program
 
     /* fills angle/diffangle/sameangle and contract from the input graph;
      * checks that the contract is sparse and, if it has 4 edges, has a triad. */
-    private static void FindAngles(int[][] graph, int[][] angle, int[][] diffangle,
-        int[][] sameangle, int[] contract)
+    private static void FindAngles(int[,] graph, int[,] angle, int[,] diffangle,
+        int[,] sameangle, int[] contract)
     {
         int a, b, c, h, i, j, u, v, w, edges;
-        var edgeno = NewEdgeno();
+        var edgeno = CreateEdges();
         var neighbour = new int[VERTS];
 
-        edges = 3 * graph[0][0] - 3 - graph[0][1];
+        edges = 3 * graph[0, 0] - 3 - graph[0, 1];
         if (edges >= EDGES)
         {
-            Console.WriteLine("Configuration has more than {0} edges", EDGES - 1);
+            Console.WriteLine($"Configuration has more than {EDGES - 1} edges");
             Environment.Exit(20);
         }
         Strip(graph, edgeno);
         for (i = 0; i < EDGES + 1; i++)
             contract[i] = 0;
-        contract[0] = graph[0][4];
+        contract[0] = graph[0, 4];
         if (contract[0] < 0 || contract[0] > 4)
         {
             Console.WriteLine("         ***  ERROR: INVALID CONTRACT  ***\n");
             Environment.Exit(27);
         }
         for (i = 5; i <= 2 * contract[0] + 4; i++)
-            if (graph[0][i] < 1 || graph[0][i] > graph[0][0])
+            if (graph[0, i] < 1 || graph[0, i] > graph[0, 0])
             {
                 Console.WriteLine("         ***  ERROR: ILLEGAL CONTRACT  ***\n");
                 Environment.Exit(29);
             }
-        contract[EDGES] = graph[0][3];
+        contract[EDGES] = graph[0, 3];
         for (i = 1; i <= contract[0]; i++)
         {
-            u = graph[0][(2 * i + 3)];
-            v = graph[0][(2 * i + 4)];
-            if (edgeno[u][v] < 1)
+            u = graph[0, (2 * i + 3)];
+            v = graph[0, (2 * i + 4)];
+            if (edgeno[u, v] < 1)
             {
                 Console.WriteLine("         ***  ERROR: CONTRACT CONTAINS NON-EDGE  ***\n");
                 Environment.Exit(29);
             }
-            contract[edgeno[u][v]] = 1;
+            contract[edgeno[u, v]] = 1;
         }
-        for (i = 1; i <= graph[0][1]; i++)
+        for (i = 1; i <= graph[0, 1]; i++)
             if (contract[i] != 0)
             {
                 Console.WriteLine("         ***  ERROR: CONTRACT IS NOT SPARSE  ***\n");
@@ -643,29 +640,29 @@ internal static class Program
             }
         for (i = 1; i <= edges; i++)
         {
-            diffangle[i][0] = 0;
-            sameangle[i][0] = 0;
-            angle[i][0] = 0;
+            diffangle[i, 0] = 0;
+            sameangle[i, 0] = 0;
+            angle[i, 0] = 0;
         }
-        diffangle[0][0] = graph[0][0];
-        angle[0][0] = graph[0][0];
-        diffangle[0][1] = graph[0][1];
-        angle[0][1] = graph[0][1];
-        diffangle[0][2] = edges;
-        angle[0][2] = edges;
+        diffangle[0, 0] = graph[0, 0];
+        angle[0, 0] = graph[0, 0];
+        diffangle[0, 1] = graph[0, 1];
+        angle[0, 1] = graph[0, 1];
+        diffangle[0, 2] = edges;
+        angle[0, 2] = edges;
 
-        for (v = 1; v <= graph[0][0]; v++)
+        for (v = 1; v <= graph[0, 0]; v++)
         {
-            for (h = 1; h <= graph[v][0]; h++)
+            for (h = 1; h <= graph[v, 0]; h++)
             {
-                if ((v <= graph[0][1]) && (h == graph[v][0]))
+                if ((v <= graph[0, 1]) && (h == graph[v, 0]))
                     continue;
-                i = (h < graph[v][0]) ? h + 1 : 1;
-                u = graph[v][h];
-                w = graph[v][i];
-                a = edgeno[v][w];
-                b = edgeno[u][w];
-                c = edgeno[u][v];
+                i = (h < graph[v, 0]) ? h + 1 : 1;
+                u = graph[v, h];
+                w = graph[v, i];
+                a = edgeno[v, w];
+                b = edgeno[u, w];
+                c = edgeno[u, v];
                 if ((contract[a] != 0) && (contract[b] != 0))
                 {
                     Console.WriteLine("         ***  ERROR: CONTRACT IS NOT SPARSE  ***\n");
@@ -673,19 +670,19 @@ internal static class Program
                 }
                 if (a > c)
                 {
-                    angle[c][(++angle[c][0])] = a;
+                    angle[c, (++angle[c, 0])] = a;
                     if ((contract[a] == 0) && (contract[b] == 0) && (contract[c] == 0))
-                        diffangle[c][(++diffangle[c][0])] = a;
+                        diffangle[c, (++diffangle[c, 0])] = a;
                     if (contract[b] != 0)
-                        sameangle[c][(++sameangle[c][0])] = a;
+                        sameangle[c, (++sameangle[c, 0])] = a;
                 }
                 if (b > c)
                 {
-                    angle[c][(++angle[c][0])] = b;
+                    angle[c, (++angle[c, 0])] = b;
                     if ((contract[a] == 0) && (contract[b] == 0) && (contract[c] == 0))
-                        diffangle[c][(++diffangle[c][0])] = b;
+                        diffangle[c, (++diffangle[c, 0])] = b;
                     if (contract[a] != 0)
-                        sameangle[c][(++sameangle[c][0])] = b;
+                        sameangle[c, (++sameangle[c, 0])] = b;
                 }
             }
         }
@@ -693,15 +690,15 @@ internal static class Program
         /* checking that there is a triad */
         if (contract[0] < 4)
             return;
-        for (v = graph[0][1] + 1; v <= graph[0][0]; v++)
+        for (v = graph[0, 1] + 1; v <= graph[0, 0]; v++)
         {
             /* v is a candidate triad */
             a = 0;
-            for (i = 1; i <= graph[v][0]; i++)
+            for (i = 1; i <= graph[v, 0]; i++)
             {
-                u = graph[v][i];
+                u = graph[v, i];
                 for (j = 5; j <= 12; j++)
-                    if (u == graph[0][j])
+                    if (u == graph[0, j])
                     {
                         a++;
                         break;
@@ -709,15 +706,15 @@ internal static class Program
             }
             if (a < 3)
                 continue;
-            if (graph[v][0] >= 6)
+            if (graph[v, 0] >= 6)
                 return;
-            for (u = 1; u <= graph[0][0]; u++)
+            for (u = 1; u <= graph[0, 0]; u++)
                 neighbour[u] = 0;
-            for (i = 1; i <= graph[v][0]; i++)
-                neighbour[graph[v][i]] = 1;
+            for (i = 1; i <= graph[v, 0]; i++)
+                neighbour[graph[v, i]] = 1;
             for (j = 5; j <= 12; j++)
             {
-                if (neighbour[graph[0][j]] == 0)
+                if (neighbour[graph[0, j]] == 0)
                     return;
             }
         }
@@ -726,16 +723,16 @@ internal static class Program
     }
 
     /* computes C_0 and stores it in live. Returns the number of such codes. */
-    private static int FindLive(byte[] live, int ncodes, int[][] angle, int[] power,
+    private static int FindLive(byte[] live, int ncodes, int[,] angle, int[] power,
         int extentclaim)
     {
         int j, i, u, extent, bigno, edges, ring;
         var c = new int[EDGES];
         var forbidden = new int[EDGES];
-        int[] am;
+        int[] am = new int[angle.GetLength(1)];
 
-        ring = angle[0][1];
-        edges = angle[0][2];
+        ring = angle[0, 1];
+        edges = angle[0, 2];
         bigno = (power[(ring + 1)] - 1) / 2;
         c[edges] = 1;
         j = edges - 1;
@@ -775,7 +772,8 @@ internal static class Program
             else
             {
                 j--;
-                am = angle[j];
+                for(int k = 0; k < am.Length; k++)
+                    am[k] = angle[j, k];
                 c[j] = 1;
                 u = 0;
                 for (i = 1; i <= am[0]; i++)
@@ -787,19 +785,20 @@ internal static class Program
 
     /* checks that no colouring in live is the restriction to E(R) of a
      * tri-colouring of the free extension modulo the specified contract. */
-    private static void CheckContract(byte[] live, int nlive, int[][] diffangle,
-        int[][] sameangle, int[] contract, int[] power)
+    private static void CheckContract(byte[] live, int nlive, int[,] diffangle,
+        int[,] sameangle, int[] contract, int[] power)
     {
         int j, i, u, ring, bigno, start;
         var c = new int[EDGES];
         var forbidden = new int[EDGES];
-        int[] dm, sm;
+        var dm = new int[diffangle.GetLength(1)];
+        var sm = new int[sameangle.GetLength(1)];
 
         if (nlive == 0)
         {
             if (contract[0] == 0)
             {
-                Console.Write("\n");
+                Console.WriteLine();
                 return;
             }
             else
@@ -818,9 +817,9 @@ internal static class Program
             Console.WriteLine("       ***  ERROR: DISCREPANCY IN EXTERIOR SIZE  ***\n");
             Environment.Exit(25);
         }
-        ring = diffangle[0][1];
+        ring = diffangle[0, 1];
         bigno = (power[(ring + 1)] - 1) / 2;
-        start = diffangle[0][2];
+        start = diffangle[0, 2];
         while (contract[start] != 0)
             start--;
         c[start] = 1;
@@ -828,8 +827,11 @@ internal static class Program
         j--;
         while (contract[j] != 0)
             j--;
-        dm = diffangle[j];
-        sm = sameangle[j];
+        for(int k = 0;k < dm.Length;k++)
+        {
+            dm[k] = diffangle[j, k];
+            sm[k] = sameangle[j, k];
+        }
         c[j] = 1;
         u = 4;
         for (i = 1; i <= dm[0]; i++)
@@ -883,8 +885,11 @@ internal static class Program
             j--;
             while (contract[j] != 0)
                 j--;
-            dm = diffangle[j];
-            sm = sameangle[j];
+            for (int k = 0; k < dm.Length; k++)
+            {
+                dm[k] = diffangle[j, k];
+                sm[k] = sameangle[j, k];
+            }
             c[j] = 1;
             u = 0;
             for (i = 1; i <= dm[0]; i++)
@@ -897,12 +902,12 @@ internal static class Program
 
     private static void PrintStatus(int ring, int totalcols, int extent, int extentclaim)
     {
-        Console.WriteLine("\n\n   This has ring-size {0}, so there are {1} colourings total,", ring, totalcols);
-        Console.WriteLine("   and {0} balanced signed matchings.", SiMatchNumbers[ring]);
-        Console.Write("\n   There are {0} colourings that extend to the configuration.", extent);
+        Console.WriteLine($"\n\n   This has ring-size {ring}, so there are {totalcols} colourings total," );
+        Console.WriteLine($"   and {SiMatchNumbers[ring]} balanced signed matchings." );
+        Console.Write($"\n   There are {extent} colourings that extend to the configuration.");
         if (extent != extentclaim)
         {
-            Console.WriteLine("\n   *** ERROR: DISCREPANCY IN NUMBER OF EXTENDING COLOURINGS ***\n");
+            Console.WriteLine("\n   *** ERROR: DISCREPANCY IN NUMBER OF EXTENDING COLOURINGS ***");
             Environment.Exit(31);
         }
         Console.WriteLine("\n\n            remaining               remaining balanced");
@@ -913,7 +918,7 @@ internal static class Program
 
     /* Given a colouring specified by a 1,2,4-valued function "col", it computes
      * the corresponding number, checks if it is in live, and if so removes it. */
-    private static void Record(int[] col, int[] power, int ring, int[][] angle,
+    private static void Record(int[] col, int[] power, int ring, int[,] angle,
         byte[] live, ref int p, int bigno)
     {
         var weight = new int[5];
@@ -923,7 +928,7 @@ internal static class Program
             weight[i] = 0;
         for (i = 1; i <= ring; i++)
         {
-            sum = 7 - col[angle[i][1]] - col[angle[i][2]];
+            sum = 7 - col[angle[i, 1]] - col[angle[i, 2]];
             weight[sum] += power[i];
         }
         min = weight[4];
@@ -995,7 +1000,7 @@ internal static class Program
 
     /* Reads one graph from file F and stores in A. Returns 0 on success,
      * 1 on end of file, exits on error. */
-    private static int ReadConf(int[][] A, StreamReader F)
+    private static int ReadGraph(int[,] A, StreamReader reader)
     {
         string name,line;
         int d, i, j, k, n, r;
@@ -1004,8 +1009,7 @@ internal static class Program
         /* skip leading blank lines, then read the configuration name */
         while (true)
         {
-            line = F.ReadLine();
-            if (line == null)
+            if ((line = reader.ReadLine()) == null)
                 return 1;
             int t = 0;
             while (t < line.Length && (line[t] == ' ' || line[t] == '\t'))
@@ -1016,80 +1020,80 @@ internal static class Program
             break;
         }
 
-        line = F.ReadLine();
+        line = reader.ReadLine();
         tv = Split(line);
         if (tv.Length < 4)
         {
-            Console.WriteLine("Error on line 2 while reading {0}", name);
+            Console.WriteLine($"Error on line 2 while reading {name}");
             Environment.Exit(11);
         }
-        A[0][0] = tv[0];
-        A[0][1] = tv[1];
-        A[0][2] = tv[2];
-        A[0][3] = tv[3];
-        n = A[0][0];
-        r = A[0][1];
+        A[0, 0] = tv[0];
+        A[0, 1] = tv[1];
+        A[0, 2] = tv[2];
+        A[0, 3] = tv[3];
+        n = A[0, 0];
+        r = A[0, 1];
         if (n >= VERTS)
         {
-            Console.WriteLine("{0} has more than {1} vertices", name, VERTS - 1);
+            Console.WriteLine($" {name} has more than {VERTS - 1} vertices");
             Environment.Exit(17);
         }
 
         /* Contract line */
-        line = F.ReadLine();
+        line = reader.ReadLine();
         tv = Split(line);
         for (i = 0; i < 9; i++)
-            A[0][(4 + i)] = (i < tv.Length) ? tv[i] : 0;
+            A[0, (4 + i)] = (i < tv.Length) ? tv[i] : 0;
         i = 9 < tv.Length ? 9 : tv.Length;
-        if (2 * A[0][4] + 1 != i)
+        if (2 * A[0, 4] + 1 != i)
         {
-            Console.WriteLine("Error on line 3 while reading {0}", name);
+            Console.WriteLine($"Error on line 3 while reading {name}");
             Environment.Exit(13);
         }
 
         /* adjacency lists */
         for (i = 1; i <= n; i++)
         {
-            line = F.ReadLine();
+            line = reader.ReadLine();
             tv = Split(line);
             if (tv.Length < 2 || i != tv[0])
             {
-                Console.WriteLine("Error while reading vertex {0} of {1}", i, name);
+                Console.WriteLine($"Error while reading vertex {i} of {name}");
                 Environment.Exit(14);
             }
-            A[i][0] = tv[1];
-            if (A[i][0] >= DEG)
+            A[i, 0] = tv[1];
+            if (A[i, 0] >= DEG)
             {
-                Console.WriteLine("Vertex degree larger than {0} in {1}", DEG - 1, name);
+                Console.WriteLine($"Vertex degree larger than {DEG - 1} in {name}");
                 Environment.Exit(14);
             }
-            for (j = 1; j <= A[i][0]; j++)
+            for (j = 1; j <= A[i, 0]; j++)
             {
                 if (j + 2 > tv.Length)
                 {
-                    Console.WriteLine("Error while reading neighbour {0} of {1} of {2}", j, i, name);
+                    Console.WriteLine($"Error while reading neighbour {j} of {i} of {name}");
                     Environment.Exit(15);
                 }
-                A[i][j] = tv[(2 + j - 1)];
+                A[i, j] = tv[(2 + j - 1)];
             }
         }
 
         /* coordinates */
         for (i = 1; i <= n;)
         {
-            line = F.ReadLine();
+            line = reader.ReadLine();
             tv = Split(line);
             k = (tv.Length < 8) ? tv.Length : 8;
             if (k == 0)
             {
-                Console.WriteLine("Error while reading coordinates of {0}", name);
+                Console.WriteLine($"Error while reading coordinates of {name}");
                 Environment.Exit(17);
             }
             i += k;
         }
 
         /* a blank line must follow */
-        line = F.ReadLine();
+        line = reader.ReadLine();
         if (line != null)
         {
             int t = 0;
@@ -1097,7 +1101,7 @@ internal static class Program
                 t++;
             if (t < line.Length)
             {
-                Console.WriteLine("No blank line following configuration {0}", name);
+                Console.WriteLine($"No blank line following configuration {name}");
                 Environment.Exit(18);
             }
         }
@@ -1107,43 +1111,43 @@ internal static class Program
             ReportReadError(1, name);
         /* condition (2) */
         for (i = 1; i <= r; i++)
-            if (A[i][0] < 3 || A[i][0] >= n)
+            if (A[i, 0] < 3 || A[i, 0] >= n)
                 ReportReadError(2, name);
         for (i = r + 1; i <= n; i++)
-            if (A[i][0] < 5 || A[i][0] >= n)
+            if (A[i, 0] < 5 || A[i, 0] >= n)
                 ReportReadError(2, name);
         /* condition (3) */
         for (i = 1; i <= n; i++)
-            for (j = 1; j <= A[i][0]; j++)
-                if (A[i][j] < 1 || A[i][j] > n)
+            for (j = 1; j <= A[i, 0]; j++)
+                if (A[i, j] < 1 || A[i, j] > n)
                     ReportReadError(3, name);
         /* condition (4) */
         for (i = 1; i <= r; i++)
         {
-            if (A[i][1] != (i == r ? 1 : i + 1))
+            if (A[i, 1] != (i == r ? 1 : i + 1))
                 ReportReadError(4, name);
-            if (A[i][A[i][0]] != (i == 1 ? r : i - 1))
+            if (A[i, A[i, 0]] != (i == 1 ? r : i - 1))
                 ReportReadError(4, name);
-            for (j = 2; j < A[i][0]; j++)
-                if (A[i][j] <= r || A[i][j] > n)
+            for (j = 2; j < A[i, 0]; j++)
+                if (A[i, j] <= r || A[i, j] > n)
                     ReportReadError(4, name);
         }
         /* condition (5) */
         k = 0;
         for (i = 1; i <= n; i++)
-            k += A[i][0];
+            k += A[i, 0];
         if (k != 6 * (n - 1) - 2 * r)
             ReportReadError(5, name);
         /* condition (6) */
         for (i = r + 1; i <= n; i++)
         {
             k = 0;
-            d = A[i][0];
+            d = A[i, 0];
             for (j = 1; j <= d; j++)
-                if (A[i][j] > r && A[i][(j < d ? j + 1 : 1)] <= r)
+                if (A[i, j] > r && A[i, (j < d ? j + 1 : 1)] <= r)
                 {
                     k++;
-                    if (A[i][(j < d - 1 ? j + 2 : j + 2 - d)] <= r)
+                    if (A[i, (j < d - 1 ? j + 2 : j + 2 - d)] <= r)
                         k++;
                 }
             if (k > 2)
@@ -1151,23 +1155,23 @@ internal static class Program
         }
         /* condition (7) */
         for (i = 1; i <= n; i++)
-            for (j = 1; j <= A[i][0]; j++)
+            for (j = 1; j <= A[i, 0]; j++)
             {
                 int a;
-                if (j == A[i][0])
+                if (j == A[i, 0])
                 {
                     if (i <= r)
                         continue;
-                    a = A[i][1];
+                    a = A[i, 1];
                 }
                 else
-                    a = A[i][(j + 1)];
-                k = A[i][j];
+                    a = A[i, (j + 1)];
+                k = A[i, j];
                 int p;
-                for (p = 1; p < A[k][0]; p++)
-                    if (a == A[k][p] && i == A[k][(p + 1)])
+                for (p = 1; p < A[k, 0]; p++)
+                    if (a == A[k, p] && i == A[k, (p + 1)])
                         break;
-                if (p == A[k][0] && (a != A[k][p] || i != A[k][1]))
+                if (p == A[k, 0] && (a != A[k, p] || i != A[k, 1]))
                     ReportReadError(7, name);
             }
 
