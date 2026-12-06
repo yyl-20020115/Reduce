@@ -14,27 +14,38 @@
  *    （不带参数时默认读取 unavoidable.conf）
  * ============================================================ */
 
+using Newtonsoft.Json;
+using Reduce.Properties;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Reduce;
 
 public record Graph
 {
+    public const int VERTS = 27;   /* max number of vertices in a free completion + 1 */
+    public const int DEG = 13;     /* max degree of a vertex in a free completion + 1 */
+    public const int EDGES = 62;   /* max number of edges in a free completion + 1    */
+    public const int MAXRING = 14; /* max ring-size */
+
     public string Name;
     public int[] Parameters = new int[4];
     public int[] Contract = new int[9];
-    public int[,] Adjacency;
+    public int[,] Adjacency = new int[0, 0];
     public List<int[]> Coordinates = [];
+
+    public int[,] ToData()
+    {
+        var data = new int[VERTS, DEG];
+
+        return data;
+    }
 }
 internal static class Program
 {
-    private const int VERTS = 27;   /* max number of vertices in a free completion + 1 */
-    private const int DEG = 13;     /* max degree of a vertex in a free completion + 1 */
-    private const int EDGES = 62;   /* max number of edges in a free completion + 1    */
-    private const int MAXRING = 14; /* max ring-size */
 
     /* ---- 结果统计 ---- */
     private static int DreducibleCount = 0;
@@ -47,80 +58,114 @@ internal static class Program
         10797, 36487, 124542, 428506, 1485003
     ];
 
-    private static int[,] CreateGraph() => new int[VERTS, DEG];
+    private static int[,] CreateGraph() => new int[Graph.VERTS, Graph.DEG];
 
-    private static int[,] CreateAngles() => new int[EDGES, 5];
+    private static int[,] CreateAngles() => new int[Graph.EDGES, 5];
 
-    private static int[,] CreateEdges() => new int[EDGES, EDGES];
+    private static int[,] CreateEdges() => new int[Graph.EDGES, Graph.EDGES];
+
+    private static void ConvertToJson(string fn)
+    {
+        var gs = new List<Graph>();
+        using var reader = new StreamReader(fn);
+        Graph? g = null;
+        while (null != (g = ReadGraph(reader)))
+        {
+            gs.Add(g);
+        }
+        using var _writer = new StreamWriter(fn + ".json");
+        JsonSerializer.Create(
+            new JsonSerializerSettings()
+            {
+                Formatting = Formatting.Indented
+            }
+            ).Serialize(_writer, gs);
+    }
+    private static List<Graph> ReadConfig(string fn)
+    {
+        var gs = new List<Graph>();
+        using var reader = new StreamReader(fn);
+        Graph? g = null;
+        while (null != (g = ReadGraph(reader)))
+        {
+            gs.Add(g);
+        }
+        return gs;
+    }
+    private static List<Graph> ReadJson(string fn)
+    {
+        using var reader = new StreamReader(fn);
+        return JsonSerializer.CreateDefault().Deserialize(reader, typeof(List<Graph>))
+            as List<Graph>;
+    }
 
     private static int Main(string[] args)
     {
         int ring, nlive, ncodes, i, nchar, count;
         var power = new int[17];
-        var contract = new int[EDGES + 1];
+        var contract = new int[Graph.EDGES + 1];
         var angle = CreateAngles();
         var diffangle = CreateAngles();
         var sameangle = CreateAngles();
-        var graph = CreateGraph();
         byte[] live, real;
-        var fn = args.Length < 1 ? "unavoidable.conf" : args[0];
-
-        var gs = new List<Graph>();
-        using (var pre_reader = new StreamReader(fn))
+        var fn = args.Length < 1 ? "" : args[0];
+        List<Graph> gs;
+        if (Path.GetExtension(fn).Equals(".conf", StringComparison.CurrentCultureIgnoreCase))
         {
-            Graph? g = null;
-            while (null != (g = ReadGraph(pre_reader)))
-            {
-                gs.Add(g);
-            }
+            gs = ReadConfig(fn);
+        }
+        else if(Path.GetExtension(fn).Equals(".conf", StringComparison.CurrentCultureIgnoreCase))
+        {
+            gs = ReadJson(fn);
+        }
+        else
+        {
+            gs = JsonSerializer.Create().Deserialize(
+                    new StringReader(
+                        Resources.UnavoidableJson), 
+                        typeof(List<Graph>)
+                    ) as List<Graph>;
         }
 
-        using var reader = new StreamReader(fn);
-        try
+        power[1] = 1;
+        for (i = 2; i < 17; i++)
+            power[i] = 3 * power[(i - 1)];
+
+        ncodes = (power[Graph.MAXRING] + 1) / 2;
+        live = new byte[ncodes];
+        nchar = SiMatchNumbers[Graph.MAXRING] / 8 + 2;
+        real = new byte[nchar];
+
+        for (count = 0; count < gs.Count; count++)
         {
-            power[1] = 1;
-            for (i = 2; i < 17; i++)
-                power[i] = 3 * power[(i - 1)];
+            var graph = gs[count].ToData();
 
-            ncodes = (power[MAXRING] + 1) / 2;
-            live = new byte[ncodes];
-            nchar = SiMatchNumbers[MAXRING] / 8 + 2;
-            real = new byte[nchar];
+            Console.WriteLine("\n\n========== Configuration #{0} ==========", count + 1);
+            Console.Out.Flush();
 
-            for (count = 0; ReadGraph(graph, reader) == 0; count++)
+            FindAngles(graph, angle, diffangle, sameangle, contract);
+            ring = graph[0, 1];
+            if (ring > Graph.MAXRING)
             {
-                Console.WriteLine("\n\n========== Configuration #{0} ==========", count + 1);
-                Console.Out.Flush();
-
-                FindAngles(graph, angle, diffangle, sameangle, contract);
-                ring = graph[0, 1];
-                if (ring > MAXRING)
-                {
-                    Console.WriteLine("Ring-size bigger than {0}", MAXRING);
-                    Environment.Exit(43);
-                }
-                ncodes = (power[ring] + 1) / 2;
-                for (i = 0; i < ncodes; i++)
-                    live[i] = 1;
-                nlive = FindLive(live, ncodes, angle, power, graph[0, 2]);
-
-                nchar = SiMatchNumbers[ring] / 8 + 1;
-                for (i = 0; i <= nchar; i++)
-                    real[i] = 255;
-
-                do
-                {
-                    TestMatches(ring, real, power, live, nchar);
-                }
-                while (UpdateLive(live, ncodes, ref nlive) != 0);
-
-                CheckContract(live, nlive, diffangle, sameangle, contract, power);
+                Console.WriteLine($"Ring-size bigger than {Graph.MAXRING}");
+                Environment.Exit(43);
             }
-        }
-        catch
-        {
-            Console.WriteLine($"Can't open {fn}");
-            return 1;
+            ncodes = (power[ring] + 1) / 2;
+            for (i = 0; i < ncodes; i++)
+                live[i] = 1;
+            nlive = FindLive(live, ncodes, angle, power, graph[0, 2]);
+
+            nchar = SiMatchNumbers[ring] / 8 + 1;
+            for (i = 0; i <= nchar; i++)
+                real[i] = 255;
+
+            do
+            {
+                TestMatches(ring, real, power, live, nchar);
+            }
+            while (UpdateLive(live, ncodes, ref nlive) != 0);
+
+            CheckContract(live, nlive, diffangle, sameangle, contract, power);
         }
 
         Console.WriteLine("\n\n==================== Summary ====================");
@@ -442,12 +487,12 @@ internal static class Program
         int d, h, u, v, w, x, verts, ring, term, maxint, maxes;
         int inter, maxdeg, first, previous;
         int best = 0;
-        var max = new int[VERTS];
-        var done = new int[VERTS];
+        var max = new int[Graph.VERTS];
+        var done = new int[Graph.VERTS];
         var grav = new int[graph.GetLength(1)];
 
-        for (u = 1; u < VERTS; u++)
-            for (v = 1; v < VERTS; v++)
+        for (u = 1; u < Graph.VERTS; u++)
+            for (v = 1; v < Graph.VERTS; v++)
                 edgeno[u, v] = 0;
         verts = graph[0, 0];
         ring = graph[0, 1];
@@ -621,16 +666,16 @@ internal static class Program
     {
         int a, b, c, h, i, j, u, v, w, edges;
         var edgeno = CreateEdges();
-        var neighbour = new int[VERTS];
+        var neighbour = new int[Graph.VERTS];
 
         edges = 3 * graph[0, 0] - 3 - graph[0, 1];
-        if (edges >= EDGES)
+        if (edges >= Graph.EDGES)
         {
-            Console.WriteLine($"Configuration has more than {EDGES - 1} edges");
+            Console.WriteLine($"Configuration has more than {Graph.EDGES - 1} edges");
             Environment.Exit(20);
         }
         Strip(graph, edgeno);
-        for (i = 0; i < EDGES + 1; i++)
+        for (i = 0; i < Graph.EDGES + 1; i++)
             contract[i] = 0;
         contract[0] = graph[0, 4];
         if (contract[0] < 0 || contract[0] > 4)
@@ -644,7 +689,7 @@ internal static class Program
                 Console.WriteLine("         ***  ERROR: ILLEGAL CONTRACT  ***\n");
                 Environment.Exit(29);
             }
-        contract[EDGES] = graph[0, 3];
+        contract[Graph.EDGES] = graph[0, 3];
         for (i = 1; i <= contract[0]; i++)
         {
             u = graph[0, (2 * i + 3)];
@@ -751,8 +796,8 @@ internal static class Program
         int extentclaim)
     {
         int j, i, u, extent, bigno, edges, ring;
-        var c = new int[EDGES];
-        var forbidden = new int[EDGES];
+        var c = new int[Graph.EDGES];
+        var forbidden = new int[Graph.EDGES];
         int[] am = new int[angle.GetLength(1)];
 
         ring = angle[0, 1];
@@ -813,8 +858,8 @@ internal static class Program
         int[,] sameangle, int[] contract, int[] power)
     {
         int j, i, u, ring, bigno, start;
-        var c = new int[EDGES];
-        var forbidden = new int[EDGES];
+        var c = new int[Graph.EDGES];
+        var forbidden = new int[Graph.EDGES];
         var dm = new int[diffangle.GetLength(1)];
         var sm = new int[sameangle.GetLength(1)];
 
@@ -836,7 +881,7 @@ internal static class Program
             Console.WriteLine("       ***  ERROR: NO CONTRACT PROPOSED  ***\n");
             Environment.Exit(24);
         }
-        if (nlive != contract[EDGES])
+        if (nlive != contract[Graph.EDGES])
         {
             Console.WriteLine("       ***  ERROR: DISCREPANCY IN EXTERIOR SIZE  ***\n");
             Environment.Exit(25);
@@ -1063,9 +1108,9 @@ internal static class Program
         A[0, 3] = tv[3];
         n = A[0, 0];
         r = A[0, 1];
-        if (n >= VERTS)
+        if (n >= Graph.VERTS)
         {
-            Console.WriteLine($" {name} has more than {VERTS - 1} vertices");
+            Console.WriteLine($" {name} has more than {Graph.VERTS - 1} vertices");
             Environment.Exit(17);
         }
 
@@ -1092,9 +1137,9 @@ internal static class Program
                 Environment.Exit(14);
             }
             A[i, 0] = tv[1];
-            if (A[i, 0] >= DEG)
+            if (A[i, 0] >= Graph.DEG)
             {
-                Console.WriteLine($"Vertex degree larger than {DEG - 1} in {name}");
+                Console.WriteLine($"Vertex degree larger than {Graph.DEG - 1} in {name}");
                 Environment.Exit(14);
             }
             for (j = 1; j <= A[i, 0]; j++)
@@ -1225,7 +1270,7 @@ internal static class Program
         //adjlist
         //coordinate
         string name, line;
-        int d, i, j, k, n, r;
+        int i, j, k, n, r;
         int[] tv;
 
         /* skip leading blank lines, then read the configuration name */
@@ -1252,7 +1297,7 @@ internal static class Program
         r = g.Parameters[1] = tv[1];
         g.Parameters[2] = tv[2];
         g.Parameters[3] = tv[3];
-        if (n >= VERTS)
+        if (n >= Graph.VERTS)
             return null;
 
         /* Contract line */
@@ -1264,7 +1309,7 @@ internal static class Program
         if (2 * g.Contract[0] + 1 != i)
             return null;
 
-        g.Adjacency = new int[VERTS, DEG];
+        g.Adjacency = new int[Graph.VERTS, Graph.DEG];
 
         /* adjacency lists */
         for (i = 1; i <= n; i++)
@@ -1277,7 +1322,7 @@ internal static class Program
                 return null;
 
             var cnt = tv[1];
-            if (cnt >= DEG) return null;
+            if (cnt >= Graph.DEG) return null;
             for (j = 1; j <= cnt; j++)
             {
                 if (j + 2 > tv.Length)
@@ -1305,11 +1350,9 @@ internal static class Program
             int t = 0;
             while (t < line.Length && (line[t] == ' ' || line[t] == '\t'))
                 t++;
-            if (t < line.Length) 
+            if (t < line.Length)
                 return null;
-            
         }
         return g;
     }
-
 }
