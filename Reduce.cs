@@ -24,9 +24,9 @@ namespace Reduce;
 public record Graph
 {
     public string Name;
-    public int[] TVS = new int[4];
+    public int[] Parameters = new int[4];
     public int[] Contract = new int[9];
-    public int[,] Adjacency ;
+    public int[,] Adjacency;
     public List<int[]> Coordinates = [];
 }
 internal static class Program
@@ -64,14 +64,16 @@ internal static class Program
         var graph = CreateGraph();
         byte[] live, real;
         var fn = args.Length < 1 ? "unavoidable.conf" : args[0];
-        using var pre_reader = new StreamReader(fn);
-        {
-            for (count = 0; ReadGraph(graph, pre_reader) == 0; count++)
-            {
 
+        var gs = new List<Graph>();
+        using (var pre_reader = new StreamReader(fn))
+        {
+            Graph? g = null;
+            while (null != (g = ReadGraph(pre_reader)))
+            {
+                gs.Add(g);
             }
         }
-
 
         using var reader = new StreamReader(fn);
         try
@@ -79,12 +81,12 @@ internal static class Program
             power[1] = 1;
             for (i = 2; i < 17; i++)
                 power[i] = 3 * power[(i - 1)];
-            
+
             ncodes = (power[MAXRING] + 1) / 2;
             live = new byte[ncodes];
             nchar = SiMatchNumbers[MAXRING] / 8 + 2;
             real = new byte[nchar];
-            
+
             for (count = 0; ReadGraph(graph, reader) == 0; count++)
             {
                 Console.WriteLine("\n\n========== Configuration #{0} ==========", count + 1);
@@ -100,7 +102,7 @@ internal static class Program
                 ncodes = (power[ring] + 1) / 2;
                 for (i = 0; i < ncodes; i++)
                     live[i] = 1;
-                nlive = FindLive(live, ncodes, angle, power, graph[0,2]);
+                nlive = FindLive(live, ncodes, angle, power, graph[0, 2]);
 
                 nchar = SiMatchNumbers[ring] / 8 + 1;
                 for (i = 0; i <= nchar; i++)
@@ -190,7 +192,7 @@ internal static class Program
         }
         /* now, the matchings using an edge incident with "ring" */
         for (a = 2; a <= ring; a++)
-        { 
+        {
             for (b = 1; b < a; b++)
             {
                 mw = matchweight[a][b];
@@ -348,7 +350,7 @@ internal static class Program
         {
             if (live[col] == 0)
                 return 0;
-            untwisted[nuntwisted] = col; 
+            untwisted[nuntwisted] = col;
             nuntwisted++;
             sum[0] = col;
         }
@@ -468,8 +470,8 @@ internal static class Program
                 if (done[v] != 0)
                     continue;
                 var t = new int[graph.GetLength(1)];
-                for(int k = 0;k<t.Length; k++)
-                    t[k] =graph[v, k];
+                for (int k = 0; k < t.Length; k++)
+                    t[k] = graph[v, k];
 
                 inter = InInterval(t, done);
                 if (inter > maxint)
@@ -496,7 +498,7 @@ internal static class Program
                 }
             }
 
-            for(int k = 0;k<grav.Length; k++)
+            for (int k = 0; k < grav.Length; k++)
                 grav[k] = graph[best, k];
 
             d = grav[0];
@@ -539,14 +541,14 @@ internal static class Program
                     continue;
                 u = (v > 1) ? v - 1 : ring;
                 w = (v < ring) ? v + 1 : 1;
-                inter = 3 * graph[v,0] + 4 * (done[u] + done[w]);
+                inter = 3 * graph[v, 0] + 4 * (done[u] + done[w]);
                 if (inter > maxint)
                 {
                     maxint = inter;
                     best = v;
                 }
             }
-            for(int k = 0;k<grav.Length;k++)
+            for (int k = 0; k < grav.Length; k++)
             {
                 grav[k] = graph[best, k];
             }
@@ -794,7 +796,7 @@ internal static class Program
             else
             {
                 j--;
-                for(int k = 0; k < am.Length; k++)
+                for (int k = 0; k < am.Length; k++)
                     am[k] = angle[j, k];
                 c[j] = 1;
                 u = 0;
@@ -849,7 +851,7 @@ internal static class Program
         j--;
         while (contract[j] != 0)
             j--;
-        for(int k = 0;k < dm.Length;k++)
+        for (int k = 0; k < dm.Length; k++)
         {
             dm[k] = diffangle[j, k];
             sm[k] = sameangle[j, k];
@@ -924,8 +926,8 @@ internal static class Program
 
     private static void PrintStatus(int ring, int totalcols, int extent, int extentclaim)
     {
-        Console.WriteLine($"\n\n   This has ring-size {ring}, so there are {totalcols} colourings total," );
-        Console.WriteLine($"   and {SiMatchNumbers[ring]} balanced signed matchings." );
+        Console.WriteLine($"\n\n   This has ring-size {ring}, so there are {totalcols} colourings total,");
+        Console.WriteLine($"   and {SiMatchNumbers[ring]} balanced signed matchings.");
         Console.Write($"\n   There are {extent} colourings that extend to the configuration.");
         if (extent != extentclaim)
         {
@@ -1029,7 +1031,7 @@ internal static class Program
         //contact A(0:4-9)
         //adjlist
         //coordinate
-        string name,line;
+        string name, line;
         int d, i, j, k, n, r;
         int[] tv;
 
@@ -1244,21 +1246,14 @@ internal static class Program
         line = reader.ReadLine();
         tv = Split(line);
         if (tv.Length < 4)
-        {
-            Console.WriteLine($"Error on line 2 while reading {name}");
-            Environment.Exit(11);
-        }
-        g.TVS[0] = tv[0];
-        g.TVS[1] = tv[1];
-        g.TVS[2] = tv[2];
-        g.TVS[3] = tv[3];
-        n = g.TVS[0];
-        r = g.TVS[1];
+            return null;
+
+        n = g.Parameters[0] = tv[0];
+        r = g.Parameters[1] = tv[1];
+        g.Parameters[2] = tv[2];
+        g.Parameters[3] = tv[3];
         if (n >= VERTS)
-        {
-            Console.WriteLine($" {name} has more than {VERTS - 1} vertices");
-            Environment.Exit(17);
-        }
+            return null;
 
         /* Contract line */
         line = reader.ReadLine();
@@ -1266,38 +1261,28 @@ internal static class Program
         for (i = 0; i < 9; i++)
             g.Contract[i] = (i < tv.Length) ? tv[i] : 0;
         i = 9 < tv.Length ? 9 : tv.Length;
-        if (2 * g.Contract[4] + 1 != i)
-        {
-            Console.WriteLine($"Error on line 3 while reading {name}");
-            Environment.Exit(13);
-        }
-        g.Adjacency = new int[n,n];
+        if (2 * g.Contract[0] + 1 != i)
+            return null;
+
+        g.Adjacency = new int[VERTS, DEG];
+
         /* adjacency lists */
         for (i = 1; i <= n; i++)
         {
             line = reader.ReadLine();
             tv = Split(line);
+            //tv[0]:index
+            //tv[1]:count
             if (tv.Length < 2 || i != tv[0])
-            {
-                Console.WriteLine($"Error while reading vertex {i} of {name}");
-                Environment.Exit(14);
-            }
-            //A[i, 0] = tv[1];
+                return null;
+
             var cnt = tv[1];
-            g.Adjacency = new int[cnt,cnt];
-            if (cnt >= DEG)
-            {
-                Console.WriteLine($"Vertex degree larger than {DEG - 1} in {name}");
-                Environment.Exit(14);
-            }
+            if (cnt >= DEG) return null;
             for (j = 1; j <= cnt; j++)
             {
                 if (j + 2 > tv.Length)
-                {
-                    Console.WriteLine($"Error while reading neighbour {j} of {i} of {name}");
-                    Environment.Exit(15);
-                }
-                g.Adjacency[i-1,j-1] = tv[(2 + j - 1)];
+                    return null;
+                g.Adjacency[i - 1, j - 1] = tv[(2 + j - 1)];
             }
         }
 
@@ -1309,10 +1294,7 @@ internal static class Program
             g.Coordinates.Add(tv);
             k = (tv.Length < 8) ? tv.Length : 8;
             if (k == 0)
-            {
-                Console.WriteLine($"Error while reading coordinates of {name}");
-                Environment.Exit(17);
-            }
+                return null;
             i += k;
         }
 
@@ -1323,11 +1305,9 @@ internal static class Program
             int t = 0;
             while (t < line.Length && (line[t] == ' ' || line[t] == '\t'))
                 t++;
-            if (t < line.Length)
-            {
-                Console.WriteLine($"No blank line following configuration {name}");
-                Environment.Exit(18);
-            }
+            if (t < line.Length) 
+                return null;
+            
         }
         return g;
     }
