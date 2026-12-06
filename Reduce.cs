@@ -15,8 +15,20 @@
  * ============================================================ */
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
+namespace Reduce;
+
+public record Graph
+{
+    public string Name;
+    public int[] TVS = new int[4];
+    public int[] Contract = new int[9];
+    public int[,] Adjacency ;
+    public List<int[]> Coordinates = [];
+}
 internal static class Program
 {
     private const int VERTS = 27;   /* max number of vertices in a free completion + 1 */
@@ -51,18 +63,28 @@ internal static class Program
         var sameangle = CreateAngles();
         var graph = CreateGraph();
         byte[] live, real;
-        var s = args.Length < 1 ? "unavoidable.conf" : args[0];
-        using var reader = new StreamReader(s);
+        var fn = args.Length < 1 ? "unavoidable.conf" : args[0];
+        using var pre_reader = new StreamReader(fn);
+        {
+            for (count = 0; ReadGraph(graph, pre_reader) == 0; count++)
+            {
+
+            }
+        }
+
+
+        using var reader = new StreamReader(fn);
         try
         {
             power[1] = 1;
             for (i = 2; i < 17; i++)
                 power[i] = 3 * power[(i - 1)];
+            
             ncodes = (power[MAXRING] + 1) / 2;
             live = new byte[ncodes];
             nchar = SiMatchNumbers[MAXRING] / 8 + 2;
             real = new byte[nchar];
-
+            
             for (count = 0; ReadGraph(graph, reader) == 0; count++)
             {
                 Console.WriteLine("\n\n========== Configuration #{0} ==========", count + 1);
@@ -95,7 +117,7 @@ internal static class Program
         }
         catch
         {
-            Console.WriteLine($"Can't open {s}");
+            Console.WriteLine($"Can't open {fn}");
             return 1;
         }
 
@@ -1000,8 +1022,13 @@ internal static class Program
 
     /* Reads one graph from file F and stores in A. Returns 0 on success,
      * 1 on end of file, exits on error. */
-    private static int ReadGraph(int[,] A, StreamReader reader)
+    private static int ReadGraph(int[,] A, StreamReader reader, StringBuilder? builder = null)
     {
+        //name,
+        //d,d,d,d A(0:0-3)
+        //contact A(0:4-9)
+        //adjlist
+        //coordinate
         string name,line;
         int d, i, j, k, n, r;
         int[] tv;
@@ -1019,6 +1046,7 @@ internal static class Program
             name = line;
             break;
         }
+        builder?.Append(name);
 
         line = reader.ReadLine();
         tv = Split(line);
@@ -1183,4 +1211,125 @@ internal static class Program
         Console.WriteLine($"Error {n} while reading configuration {name}");
         Environment.Exit(57);
     }
+
+    /* Reads one graph from file F and stores in A. Returns 0 on success,
+  * 1 on end of file, exits on error. */
+    private static Graph? ReadGraph(StreamReader reader)
+    {
+        var g = new Graph();
+        //name,
+        //d,d,d,d A(0:0-3)
+        //contact A(0:4-9)
+        //adjlist
+        //coordinate
+        string name, line;
+        int d, i, j, k, n, r;
+        int[] tv;
+
+        /* skip leading blank lines, then read the configuration name */
+        while (true)
+        {
+            if ((line = reader.ReadLine()) == null)
+                return null;
+            int t = 0;
+            while (t < line.Length && (line[t] == ' ' || line[t] == '\t'))
+                t++;
+            if (t >= line.Length)
+                continue;
+            name = line;
+            break;
+        }
+        g.Name = name;
+
+        line = reader.ReadLine();
+        tv = Split(line);
+        if (tv.Length < 4)
+        {
+            Console.WriteLine($"Error on line 2 while reading {name}");
+            Environment.Exit(11);
+        }
+        g.TVS[0] = tv[0];
+        g.TVS[1] = tv[1];
+        g.TVS[2] = tv[2];
+        g.TVS[3] = tv[3];
+        n = g.TVS[0];
+        r = g.TVS[1];
+        if (n >= VERTS)
+        {
+            Console.WriteLine($" {name} has more than {VERTS - 1} vertices");
+            Environment.Exit(17);
+        }
+
+        /* Contract line */
+        line = reader.ReadLine();
+        tv = Split(line);
+        for (i = 0; i < 9; i++)
+            g.Contract[i] = (i < tv.Length) ? tv[i] : 0;
+        i = 9 < tv.Length ? 9 : tv.Length;
+        if (2 * g.Contract[4] + 1 != i)
+        {
+            Console.WriteLine($"Error on line 3 while reading {name}");
+            Environment.Exit(13);
+        }
+        g.Adjacency = new int[n,n];
+        /* adjacency lists */
+        for (i = 1; i <= n; i++)
+        {
+            line = reader.ReadLine();
+            tv = Split(line);
+            if (tv.Length < 2 || i != tv[0])
+            {
+                Console.WriteLine($"Error while reading vertex {i} of {name}");
+                Environment.Exit(14);
+            }
+            //A[i, 0] = tv[1];
+            var cnt = tv[1];
+            g.Adjacency = new int[cnt,cnt];
+            if (cnt >= DEG)
+            {
+                Console.WriteLine($"Vertex degree larger than {DEG - 1} in {name}");
+                Environment.Exit(14);
+            }
+            for (j = 1; j <= cnt; j++)
+            {
+                if (j + 2 > tv.Length)
+                {
+                    Console.WriteLine($"Error while reading neighbour {j} of {i} of {name}");
+                    Environment.Exit(15);
+                }
+                g.Adjacency[i-1,j-1] = tv[(2 + j - 1)];
+            }
+        }
+
+        /* coordinates */
+        for (i = 1; i <= n;)
+        {
+            line = reader.ReadLine();
+            tv = Split(line);
+            g.Coordinates.Add(tv);
+            k = (tv.Length < 8) ? tv.Length : 8;
+            if (k == 0)
+            {
+                Console.WriteLine($"Error while reading coordinates of {name}");
+                Environment.Exit(17);
+            }
+            i += k;
+        }
+
+        /* a blank line must follow */
+        line = reader.ReadLine();
+        if (line != null)
+        {
+            int t = 0;
+            while (t < line.Length && (line[t] == ' ' || line[t] == '\t'))
+                t++;
+            if (t < line.Length)
+            {
+                Console.WriteLine($"No blank line following configuration {name}");
+                Environment.Exit(18);
+            }
+        }
+        return g;
+    }
+
 }
